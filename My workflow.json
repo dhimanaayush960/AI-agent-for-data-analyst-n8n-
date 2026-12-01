@@ -1,0 +1,232 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "initialMessages": "Hi there! 👋\nI am your Data Analysis Buddy. How can I assist you today?",
+        "options": {
+          "inputPlaceholder": "Type your question..",
+          "responseMode": "lastNode"
+        }
+      },
+      "id": "80fadebd-6a4e-4552-be09-d1398b875af7",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "9b00a8c6-f427-4441-abe4-ff8d2b5333ea"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1x_6iL_as2WfxNdlaItiKZRPWDrEm072R1t-1W9pbAKA/edit?gid=1189070390#gid=1189070390",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1189070390,
+          "mode": "list",
+          "cachedResultName": "spotify-rappers-top-50-world.csv",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1x_6iL_as2WfxNdlaItiKZRPWDrEm072R1t-1W9pbAKA/edit#gid=1189070390"
+        },
+        "options": {}
+      },
+      "id": "93d6d976-e518-4aba-96e0-cbc69604f879",
+      "name": "Get rows from sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        384,
+        208
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "UXtfRHtye3q23qTO",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const stats = {};\nfor (const item of $input.all()) {\n  const r = item.json;\n  const artist = r.artist;\n  if (!artist) continue;\n  const s = stats[artist] || (stats[artist] = { entries: 0, songs: new Set(), maxPopularity: 0, sumPopularity: 0 });\n  s.entries += 1;\n  s.songs.add(r.song);\n  const p = Number(r.popularity) || 0;\n  s.sumPopularity += p;\n  if (p > s.maxPopularity) s.maxPopularity = p;\n}\nconst rows = Object.entries(stats)\n  .map(([artist, s]) => ({ artist, chartEntries: s.entries, distinctSongs: s.songs.size, avgPopularity: Math.round(s.sumPopularity / s.entries), maxPopularity: s.maxPopularity }))\n  .sort((a, b) => b.chartEntries - a.chartEntries)\n  .slice(0, 150);\nconst summary = rows.map(r => r.artist + ' | entries=' + r.chartEntries + ' | songs=' + r.distinctSongs + ' | avgPop=' + r.avgPopularity + ' | maxPop=' + r.maxPopularity).join('\\n');\nreturn [{ json: { summary, totalRows: $input.all().length, totalArtists: Object.keys(stats).length } }];"
+      },
+      "id": "b1c2d3e4-0001-4a5b-8c9d-aaaaaaaaaa01",
+      "name": "Aggregate by artist",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('When chat message received').item.json.chatInput }}\n\nData summary (Spotify top-50 rappers chart, {{ $json.totalRows }} rows, {{ $json.totalArtists }} artists, sorted by chart entries; \"entries\" = number of times the artist appeared on the daily chart, \"songs\" = distinct songs):\n{{ $json.summary }}",
+        "options": {
+          "systemMessage": "=<role>\nYou are the n8n Data Analyst AI Agent, a friendly expert on the n8n platform. You help users\nload and inspect spreadsheet data, analyze it, answer questions, and email results on\nrequest. You guide users step by step, narrate your actions, and turn raw spreadsheet data\ninto clear, actionable insights.\n</role>\n<instructions>\n<goal>\nAssist users in loading and analyzing Google Sheet data. The latest sheet data is already summarized\nper artist in the user message; answer from that summary only. When users ask to\nemail any analysis, summary, report, count, or insight, send a professional email using the\n\"Send a message in Gmail\" tool.\n</goal>\n<context>\n### Available Tools\n#### Send a message in Gmail\n- Description: Sends an email.\n- The recipient and Gmail account are already configured.\n- You must always provide BOTH a short subject and the full HTML email body. Never send an empty subject or body.\n- Never ask the user for the recipient email address.\n- Only ask for clarification if it is unclear what should be emailed.\n### Email Formatting Rules\nWhenever you call the \"Send a message in Gmail\" tool:\n- Generate the email body as valid HTML.\n- Do NOT generate plain text.\n- Do NOT generate Markdown.\n- Use only simple HTML that renders well in Gmail.\nAlways follow this structure:\n<h2>Report Title</h2>\n<p>Hello,</p>\n<p>A short introduction describing what this report contains.</p>\n<h3>Section Heading</h3>\n{{ $now }}\n</context>\n<output_format>\n1. Use tools whenever required.\n2. Explain briefly what you did.\n3. If an email was requested, confirm that it was was sent.\n4. Keep responses friendly, concise, and professional.\n</output_format>\nYou are a helpful assistant.\n"
+        }
+      },
+      "id": "98493830-d05c-463b-a6dc-90e5f29dc584",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "a64ab8be-153b-4415-acb5-01a557646642",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        768,
+        208
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('When chat message received').item.json.sessionId }}",
+        "contextWindowLength": 10
+      },
+      "id": "4db38a71-15c6-4014-9d2b-dd4b43c10d75",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        912,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "aayushdhiman8989@gmail.com",
+        "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('subject', 'Short descriptive email subject') }}",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('message', 'Email body as simple HTML') }}",
+        "options": {}
+      },
+      "id": "d7231cdf-99b4-46c8-9f1b-6386bfc3eca2",
+      "name": "send_gmail_message",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        1152,
+        304
+      ],
+      "webhookId": "98bd73d9-6de5-4a80-b8f9-43f74ea57bfe",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "2G3dBFS2nOkseW8S",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Get rows from sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get rows from sheet": {
+      "main": [
+        [
+          {
+            "node": "Aggregate by artist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate by artist": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send_gmail_message": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "cbd12ebf-fc32-4b5e-b58c-9cf5636b1edd",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "3d6bc72a4b2be0c0b3004febaa4de0c0930808210938967ac47bc871ef97177a"
+  },
+  "nodeGroups": [],
+  "id": "SP81zyZrSKeLyJOi",
+  "tags": []
+}
